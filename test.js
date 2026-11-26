@@ -181,6 +181,65 @@ test('activeCount and pendingCount properties', async t => {
 	t.is(limit.pendingCount, 0);
 });
 
+test('onIdle waits for queued work and can be reused', async t => {
+	const limit = pLimit(1);
+	await limit.onIdle();
+
+	let releaseFirst;
+	const firstGate = new Promise(resolve => {
+		releaseFirst = resolve;
+	});
+	let releaseSecond;
+	const secondGate = new Promise(resolve => {
+		releaseSecond = resolve;
+	});
+	const first = limit(() => firstGate);
+	const second = limit(() => secondGate);
+
+	let idleReached = false;
+	const observeIdle = (async () => {
+		await limit.onIdle();
+		idleReached = true;
+	})();
+	const waitForIdle = limit.onIdle();
+	await Promise.resolve();
+	t.false(idleReached);
+
+	releaseFirst();
+	await first;
+	t.false(idleReached);
+
+	releaseSecond();
+	await Promise.all([second, observeIdle, waitForIdle]);
+	t.true(idleReached);
+
+	const failure = new Error('Task failed');
+	const rejected = limit(() => {
+		throw failure;
+	});
+	await Promise.all([t.throwsAsync(rejected, {is: failure}), limit.onIdle()]);
+	t.is(limit.activeCount, 0);
+});
+
+test('limitedFunction.onIdle waits for active work after clearQueue', async t => {
+	let release;
+	const gate = new Promise(resolve => {
+		release = resolve;
+	});
+	const limited = limitFunction(async shouldRun => {
+		t.true(shouldRun);
+		return gate;
+	}, {concurrency: 1});
+	const active = limited(true);
+	limited(false);
+	const idle = limited.onIdle();
+	limited.clearQueue();
+	limited.clearQueue();
+
+	release();
+	await Promise.all([active, idle]);
+});
+
 test('clearQueue', async t => {
 	const limit = pLimit(1);
 
@@ -206,12 +265,14 @@ testClearQueueRejects('clearQueue rejects pending promises when enabled', async 
 	await Promise.resolve();
 	t.is(limit.pendingCount, 2);
 
+	const idle = limit.onIdle();
 	limit.clearQueue();
 	t.is(limit.pendingCount, 0);
 
 	await runningPromise;
 	await t.throwsAsync(pendingPromiseOne, {name: 'AbortError'});
 	await t.throwsAsync(pendingPromiseTwo, {name: 'AbortError'});
+	await idle;
 });
 
 testClearQueueRejects('limitFunction exposes clearQueue', async t => {
@@ -473,7 +534,10 @@ test('change concurrency to bigger value', async t => {
 	await delay(0);
 	t.is(running, 2);
 
+	const idle = limit.onIdle();
 	limit.concurrency = 4;
+	await idle;
+	t.is(running, 0);
 	await Promise.all(promises);
 	t.deepEqual(log, [1, 2, 3, 4, 4, 4, 4, 4, 4, 4]);
 });

@@ -10,6 +10,13 @@ export type LimitFunction = {
 	readonly pendingCount: number;
 
 	/**
+	Resolve when the limiter next has no running or queued functions.
+
+	If it is idle when called, the promise is already resolved. Individual function errors remain on their own promises.
+	*/
+	onIdle: () => Promise<void>;
+
+	/**
 	Get or set the concurrency limit.
 	*/
 	concurrency: number;
@@ -135,4 +142,4 @@ await Promise.all(input);
 export function limitFunction<Arguments extends unknown[], ReturnType>(
 	function_: (...arguments_: Arguments) => PromiseLike<ReturnType>,
 	options: Options
-): ((...arguments_: Arguments) => Promise<ReturnType>) & Pick<LimitFunction, 'clearQueue'>;
+): ((...arguments_: Arguments) => Promise<ReturnType>) & Pick<LimitFunction, 'clearQueue' | 'onIdle'>;

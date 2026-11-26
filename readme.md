@@ -1,4 +1,8 @@
+![VITON¹³ cover for the p-limit fork](.github/viton13-cover.webp)
+
 # p-limit
+
+This [VITON¹³](https://github.com/viton13com) fork of [Sindre Sorhus's p-limit](https://github.com/sindresorhus/p-limit) adds [`onIdle()`](#limitonidle) for callers that need to wait until running and queued work has drained. It retains the original [MIT license](license).
 
 > Run multiple promise-returning & async functions with limited concurrency
 
@@ -8,6 +12,12 @@
 
 ```sh
 npm install p-limit
+```
+
+To use `onIdle()` from this fork:
+
+```sh
+npm install github:viton13com/p-limit
 ```
 
 ## Usage
@@ -95,6 +105,12 @@ The number of promises that are currently running.
 
 The number of promises that are waiting to run (i.e. their internal `fn` was not called yet).
 
+### limit.onIdle()
+
+Returns a promise that resolves when the limiter next has no running or queued work. Call it after submitting tasks. If the limiter is idle when called, the promise is already resolved.
+
+Task errors remain on the promises returned by `limit()`. Calls discarded by `clearQueue()` no longer count as queued work.
+
 ### limit.clearQueue()
 
 Discard pending promises that are waiting to run.
@@ -159,6 +175,10 @@ This is recommended if you await the returned promises, for example with `Promis
 ### limitedFunction.clearQueue()
 
 Discard pending calls that have not started yet.
+
+### limitedFunction.onIdle()
+
+Wait for the same idle condition as [`limit.onIdle()`](#limitonidle) for calls submitted to this wrapped function.
 
 When `rejectOnClear` is enabled, pending promises are rejected with an `AbortError`. Otherwise, their promises remain unresolved.
 

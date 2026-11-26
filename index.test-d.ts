@@ -17,6 +17,7 @@ expectType<Promise<string>>(limit(async (_a: string, _b: number) => '', 'test', 
 
 expectType<number>(limit.activeCount);
 expectType<number>(limit.pendingCount);
+expectType<Promise<void>>(limit.onIdle());
 
 expectType<void>(limit.clearQueue());
 expectType<void>(limitWithRejectOnClear.clearQueue());
@@ -25,6 +26,7 @@ expectType<void>(limitWithRejectOnClear.clearQueue());
 const lf = limitFunction(async (_a: string) => 'ok', {concurrency: 1});
 expectType<Promise<string>>(lf('input'));
 expectType<void>(lf.clearQueue());
+expectType<Promise<void>>(lf.onIdle());
 
 expectError(limitFunction((_a: string) => 'x', {concurrency: 1}));
 expectError(pLimit({concurrency: 1, rejectOnClear: 'nope'}));

@@ -15,6 +15,18 @@ export default function pLimit(concurrency) {
 
 	const queue = new Queue();
 	let activeCount = 0;
+	let idlePromise;
+	let idleResolve;
+
+	const isIdle = () => activeCount === 0 && queue.size === 0;
+	const resolveIdleIfNeeded = () => {
+		if (idleResolve && isIdle()) {
+			const resolve = idleResolve;
+			idlePromise = undefined;
+			idleResolve = undefined;
+			resolve();
+		}
+	};
 
 	const resumeNext = () => {
 		// Process the next queued function if we're under the concurrency limit
@@ -27,6 +39,7 @@ export default function pLimit(concurrency) {
 	const next = () => {
 		activeCount--;
 		resumeNext();
+		resolveIdleIfNeeded();
 	};
 
 	const run = async (function_, resolve, arguments_) => {
@@ -74,18 +87,31 @@ export default function pLimit(concurrency) {
 		pendingCount: {
 			get: () => queue.size,
 		},
+		onIdle: {
+			value() {
+				if (isIdle()) {
+					return Promise.resolve();
+				}
+
+				idlePromise ??= new Promise(resolve => {
+					idleResolve = resolve;
+				});
+				return idlePromise;
+			},
+		},
 		clearQueue: {
 			value() {
-				if (!rejectOnClear) {
+				if (rejectOnClear) {
+					const abortError = AbortSignal.abort().reason;
+
+					while (queue.size > 0) {
+						queue.dequeue().reject(abortError);
+					}
+				} else {
 					queue.clear();
-					return;
 				}
 
-				const abortError = AbortSignal.abort().reason;
-
-				while (queue.size > 0) {
-					queue.dequeue().reject(abortError);
-				}
+				resolveIdleIfNeeded();
 			},
 		},
 		concurrency: {
@@ -134,8 +160,9 @@ export function limitFunction(function_, options) {
 	const limit = pLimit(options);
 
 	const limitedFunction = (...arguments_) => limit(() => function_(...arguments_));
-	Object.defineProperty(limitedFunction, 'clearQueue', {
-		value: limit.clearQueue,
+	Object.defineProperties(limitedFunction, {
+		clearQueue: {value: limit.clearQueue},
+		onIdle: {value: limit.onIdle},
 	});
 
 	return limitedFunction;
